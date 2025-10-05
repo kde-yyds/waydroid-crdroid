@@ -1,0 +1,36 @@
+From 22419a48493ef7a7e05f34eefecc25fc077dea2b Mon Sep 17 00:00:00 2001
+From: Hecheng Yu <kde-yyds@qq.com>
+Date: Sat, 4 Oct 2025 10:52:26 +0800
+Subject: [PATCH] zygote: Avoid createProcessGroup when running as root
+
+Fix JNI FatalError called: (com.android.systemui) frameworks/base/core/jni/com_android_internal_os_Zygote.cpp:1794: createProcessGroup failed, kernel missing CONFIG_CGROUP_CPUACCT?
+---
+ core/jni/com_android_internal_os_Zygote.cpp | 12 +-----------
+ 1 file changed, 1 insertion(+), 11 deletions(-)
+
+diff --git a/core/jni/com_android_internal_os_Zygote.cpp b/core/jni/com_android_internal_os_Zygote.cpp
+index 7c168fc4..ad2f6085 100644
+--- a/core/jni/com_android_internal_os_Zygote.cpp
++++ b/core/jni/com_android_internal_os_Zygote.cpp
+@@ -1785,17 +1785,7 @@ static void SpecializeCommon(JNIEnv* env, uid_t uid, gid_t gid, jintArray gids,
+                              fail_fn);
+     }
+ 
+-    // If this zygote isn't root, it won't be able to create a process group,
+-    // since the directory is owned by root.
+-    if (!is_system_server && getuid() == 0) {
+-        const int rc = createProcessGroup(uid, getpid());
+-        if (rc != 0) {
+-            fail_fn(rc == -EROFS ? CREATE_ERROR("createProcessGroup failed, kernel missing "
+-                                                "CONFIG_CGROUP_CPUACCT?")
+-                                 : CREATE_ERROR("createProcessGroup(%d, %d) failed: %s", uid,
+-                                                /* pid= */ 0, strerror(-rc)));
+-        }
+-    }
++
+ 
+     SetGids(env, gids, is_child_zygote, fail_fn);
+     SetRLimits(env, rlimits, fail_fn);
+-- 
+2.50.1
+

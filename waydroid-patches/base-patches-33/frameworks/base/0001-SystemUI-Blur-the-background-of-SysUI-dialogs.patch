@@ -1,0 +1,205 @@
+From f8be5096ba97eb0a1653047cd03622ab0fab0070 Mon Sep 17 00:00:00 2001
+From: Adithya R <gh0strider.2k18.reborn@gmail.com>
+Date: Thu, 16 Jan 2025 18:48:32 +0800
+Subject: [PATCH] SystemUI: Blur the background of SysUI dialogs
+
+---
+ core/res/res/values/derp_dimens.xml           |  10 ++
+ core/res/res/values/derp_symbols.xml          |  10 ++
+ .../animation/DialogLaunchAnimator.kt         |  11 ++
+ .../com/android/systemui/util/BlurUtils.kt    | 113 ++++++++++++++++++
+ 4 files changed, 144 insertions(+)
+ create mode 100644 core/res/res/values/derp_dimens.xml
+ create mode 100644 core/res/res/values/derp_symbols.xml
+ create mode 100644 packages/SystemUI/animation/src/com/android/systemui/util/BlurUtils.kt
+
+diff --git a/core/res/res/values/derp_dimens.xml b/core/res/res/values/derp_dimens.xml
+new file mode 100644
+index 00000000..f2578f08
+--- /dev/null
++++ b/core/res/res/values/derp_dimens.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright (C) 2024 DerpFest
++SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- Blur radius used by SystemUI -->
++    <dimen name="min_window_blur_radius">1px</dimen>
++    <dimen name="max_window_blur_radius">17.5dp</dimen>
++</resources>
+diff --git a/core/res/res/values/derp_symbols.xml b/core/res/res/values/derp_symbols.xml
+new file mode 100644
+index 00000000..06b65eef
+--- /dev/null
++++ b/core/res/res/values/derp_symbols.xml
+@@ -0,0 +1,10 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!--
++Copyright (C) 2024 DerpFest
++SPDX-License-Identifier: Apache-2.0
++-->
++<resources>
++    <!-- Blur radius used by SystemUI -->
++    <java-symbol type="dimen" name="min_window_blur_radius" />
++    <java-symbol type="dimen" name="max_window_blur_radius" />
++</resources>
+diff --git a/packages/SystemUI/animation/src/com/android/systemui/animation/DialogLaunchAnimator.kt b/packages/SystemUI/animation/src/com/android/systemui/animation/DialogLaunchAnimator.kt
+index 42a86363..d882bfe5 100644
+--- a/packages/SystemUI/animation/src/com/android/systemui/animation/DialogLaunchAnimator.kt
++++ b/packages/SystemUI/animation/src/com/android/systemui/animation/DialogLaunchAnimator.kt
+@@ -38,6 +38,7 @@ import com.android.internal.jank.InteractionJankMonitor.CujType
+ import com.android.systemui.util.registerAnimationOnBackInvoked
+ import java.lang.IllegalArgumentException
+ import kotlin.math.roundToInt
++import com.android.systemui.util.BlurUtils
+ 
+ private const val TAG = "DialogLaunchAnimator"
+ 
+@@ -572,6 +573,7 @@ private class AnimatedDialog(
+     private var decorViewLayoutListener: View.OnLayoutChangeListener? = null
+ 
+     private var hasInstrumentedJank = false
++    private val blurUtils = BlurUtils(dialog.context.resources)
+ 
+     fun start() {
+         val cuj = controller.cuj
+@@ -1054,6 +1056,15 @@ private class AnimatedDialog(
+                     if (endController is GhostedViewLaunchAnimatorController) {
+                         endController.fillGhostedViewState(endState)
+                     }
++
++                    // Blur the background
++                    blurUtils.applyBlur(
++                        viewRootImpl = decorView.viewRootImpl,
++                        radius = blurUtils.blurRadiusOfRatio(
++                            if (isLaunching) progress else 1f - progress
++                        ).toInt(),
++                        opaque = false
++                    )
+                 }
+             }
+ 
+diff --git a/packages/SystemUI/animation/src/com/android/systemui/util/BlurUtils.kt b/packages/SystemUI/animation/src/com/android/systemui/util/BlurUtils.kt
+new file mode 100644
+index 00000000..0eb6dc42
+--- /dev/null
++++ b/packages/SystemUI/animation/src/com/android/systemui/util/BlurUtils.kt
+@@ -0,0 +1,113 @@
++/*
++ * Copyright (C) 2020 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++package com.android.systemui.util
++import android.app.ActivityManager
++import android.content.res.Resources
++import android.os.SystemProperties
++import android.util.MathUtils
++import android.view.CrossWindowBlurListeners.CROSS_WINDOW_BLUR_SUPPORTED
++import android.view.SurfaceControl
++import android.view.ViewRootImpl
++import com.android.internal.R
++/**
++ * Minimal copy of com.android.systemui.statusbar.BlurUtils
++ */
++class BlurUtils(
++    private val resources: Resources,
++) {
++    val minBlurRadius = resources.getDimensionPixelSize(R.dimen.min_window_blur_radius)
++    val maxBlurRadius = resources.getDimensionPixelSize(R.dimen.max_window_blur_radius)
++    private var lastAppliedBlur = 0
++    private var earlyWakeupEnabled = false
++    /**
++     * Translates a ratio from 0 to 1 to a blur radius in pixels.
++     */
++    fun blurRadiusOfRatio(ratio: Float): Float {
++        if (ratio == 0f) {
++            return 0f
++        }
++        return MathUtils.lerp(minBlurRadius.toFloat(), maxBlurRadius.toFloat(), ratio)
++    }
++    /**
++     * Translates a blur radius in pixels to a ratio between 0 to 1.
++     */
++    fun ratioOfBlurRadius(blur: Float): Float {
++        if (blur == 0f) {
++            return 0f
++        }
++        return MathUtils.map(minBlurRadius.toFloat(), maxBlurRadius.toFloat(),
++                0f /* maxStart */, 1f /* maxStop */, blur)
++    }
++    /**
++     * This method should be called before [applyBlur] so that, if needed, we can set the
++     * early-wakeup flag in SurfaceFlinger.
++     */
++    fun prepareBlur(viewRootImpl: ViewRootImpl?, radius: Int) {
++        if (viewRootImpl == null || !viewRootImpl.surfaceControl.isValid ||
++            !supportsBlursOnWindows() || earlyWakeupEnabled
++        ) {
++            return
++        }
++        if (lastAppliedBlur == 0 && radius != 0) {
++            earlyWakeupEnabled = true
++            createTransaction().use {
++                it.setEarlyWakeupStart()
++                it.apply()
++            }
++        }
++    }
++    /**
++     * Applies background blurs to a {@link ViewRootImpl}.
++     *
++     * @param viewRootImpl The window root.
++     * @param radius blur radius in pixels.
++     * @param opaque if surface is opaque, regardless or having blurs or no.
++     */
++    fun applyBlur(viewRootImpl: ViewRootImpl?, radius: Int, opaque: Boolean) {
++        if (viewRootImpl == null || !viewRootImpl.surfaceControl.isValid) {
++            return
++        }
++        createTransaction().use {
++            if (supportsBlursOnWindows()) {
++                it.setBackgroundBlurRadius(viewRootImpl.surfaceControl, radius)
++                if (!earlyWakeupEnabled && lastAppliedBlur == 0 && radius != 0) {
++                    it.setEarlyWakeupStart()
++                    earlyWakeupEnabled = true
++                }
++                if (earlyWakeupEnabled && lastAppliedBlur != 0 && radius == 0) {
++                    it.setEarlyWakeupEnd()
++                    earlyWakeupEnabled = false
++                }
++                lastAppliedBlur = radius
++            }
++            it.setOpaque(viewRootImpl.surfaceControl, opaque)
++            it.apply()
++        }
++    }
++    fun createTransaction(): SurfaceControl.Transaction {
++        return SurfaceControl.Transaction()
++    }
++    /**
++     * If this device can render blurs.
++     *
++     * @see android.view.SurfaceControl.Transaction#setBackgroundBlurRadius(SurfaceControl, int)
++     * @return {@code true} when supported.
++     */
++    fun supportsBlursOnWindows(): Boolean {
++        return CROSS_WINDOW_BLUR_SUPPORTED && ActivityManager.isHighEndGfx() &&
++                !SystemProperties.getBoolean("persist.sysui.disableBlur", false)
++    }
++}
+-- 
+2.50.1
+

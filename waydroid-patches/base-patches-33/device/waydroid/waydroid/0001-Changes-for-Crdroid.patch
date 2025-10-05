@@ -1,0 +1,41 @@
+From 34e8932abbb1e74f5ba301bcfa7bd355aaaaea77 Mon Sep 17 00:00:00 2001
+From: Hecheng Yu <kde-yyds@qq.com>
+Date: Sun, 5 Oct 2025 22:33:10 +0800
+Subject: [PATCH] Changes for Crdroid
+
+- Enable blur
+
+- Allow broken dependency (faceunlock)
+---
+ system.prop                    | 8 ++++++++
+ waydroid_x86_64/BoardConfig.mk | 1 +
+ 2 files changed, 9 insertions(+)
+
+diff --git a/system.prop b/system.prop
+index de8cf1d..1d4b2ee 100644
+--- a/system.prop
++++ b/system.prop
+@@ -34,3 +34,11 @@ ro.lmk.downgrade_pressure=100
+ ro.lmk.kill_heaviest_task=true
+ ro.lmk.kill_timeout_ms=100
+ ro.lmk.use_minfree_levels=true
++
++# Blur
++ro.surface_flinger.supports_background_blur=1
++persist.sys.sf.disable_blurs=1
++ro.sf.blurs_are_expensive=1
++
++# 
++ro.product.board=waydroid
+diff --git a/waydroid_x86_64/BoardConfig.mk b/waydroid_x86_64/BoardConfig.mk
+index 34505a9..292f53c 100644
+--- a/waydroid_x86_64/BoardConfig.mk
++++ b/waydroid_x86_64/BoardConfig.mk
+@@ -29,3 +29,4 @@ ifneq ($(TARGET_USE_MESA),false)
+ BOARD_MESA3D_GALLIUM_DRIVERS += i915 iris crocus
+ BOARD_MESA3D_VULKAN_DRIVERS += intel intel_hasvk
+ endif
++BUILD_BROKEN_MISSING_REQUIRED_MODULES := true
+-- 
+2.50.1
+

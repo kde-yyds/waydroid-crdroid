@@ -1,7 +1,7 @@
-From 3ac2cf0670f8f0418ec882b721e8534008f81b1e Mon Sep 17 00:00:00 2001
+From 11bc036d835e986df83e8a6e5fc46fae59f4d2a5 Mon Sep 17 00:00:00 2001
 From: Paulo Sergio Travaglia <pstglia@gmail.com>
 Date: Sun, 17 Jan 2016 15:23:06 -0200
-Subject: [PATCH 12/20] Allow screenrecord usage on Android-x86
+Subject: [PATCH] Allow screenrecord usage on Android-x86
 
 Selects a supported color format for screenrecord (
 OMX_COLOR_FormatYUV420Planar instead of OMX_COLOR_FormatAndroidOpaque)
@@ -14,7 +14,7 @@ in order to make screenrecord work on Android-x86.
  3 files changed, 18 insertions(+), 3 deletions(-)
 
 diff --git a/cmds/screenrecord/screenrecord.cpp b/cmds/screenrecord/screenrecord.cpp
-index d866c18fe2..44f724188c 100644
+index e7dae65..4cc8fb3 100644
 --- a/cmds/screenrecord/screenrecord.cpp
 +++ b/cmds/screenrecord/screenrecord.cpp
 @@ -36,6 +36,7 @@
@@ -25,7 +25,7 @@ index d866c18fe2..44f724188c 100644
  #include <utils/Log.h>
  
  #include <binder/IPCThreadState.h>
-@@ -190,12 +191,17 @@ static status_t prepareEncoder(float displayFps, sp<MediaCodec>* pCodec,
+@@ -197,12 +198,17 @@ static status_t prepareEncoder(float displayFps, sp<MediaCodec>* pCodec,
                  gVideoWidth, gVideoHeight, kMimeTypeAvc, gBitRate / 1000000.0);
          fflush(stdout);
      }
@@ -42,13 +42,13 @@ index d866c18fe2..44f724188c 100644
 -    format->setInt32(KEY_COLOR_FORMAT, OMX_COLOR_FormatAndroidOpaque);
 +    format->setInt32(KEY_COLOR_FORMAT, isMesa ? OMX_COLOR_FormatYUV420Planar : OMX_COLOR_FormatAndroidOpaque);
      format->setInt32(KEY_BIT_RATE, gBitRate);
-     format->setFloat(KEY_FRAME_RATE, displayFps);
      format->setInt32(KEY_I_FRAME_INTERVAL, 10);
+     format->setInt32(KEY_MAX_B_FRAMES, gBframes);
 diff --git a/media/libstagefright/omx/Android.bp b/media/libstagefright/omx/Android.bp
-index 54c5697c14..9297f6dc22 100644
+index 62ffbf6..5e3714b 100644
 --- a/media/libstagefright/omx/Android.bp
 +++ b/media/libstagefright/omx/Android.bp
-@@ -121,6 +121,7 @@ cc_library_shared {
+@@ -122,6 +122,7 @@ cc_library_shared {
          "liblog",
          "libui",
          "libutils",
@@ -57,7 +57,7 @@ index 54c5697c14..9297f6dc22 100644
  
      cflags: [
 diff --git a/media/libstagefright/omx/SoftVideoEncoderOMXComponent.cpp b/media/libstagefright/omx/SoftVideoEncoderOMXComponent.cpp
-index 11e563cdc2..15975fb397 100644
+index 11e563c..15975fb 100644
 --- a/media/libstagefright/omx/SoftVideoEncoderOMXComponent.cpp
 +++ b/media/libstagefright/omx/SoftVideoEncoderOMXComponent.cpp
 @@ -18,6 +18,7 @@
@@ -87,5 +87,5 @@ index 11e563cdc2..15975fb397 100644
  
              return OMX_ErrorNone;
 -- 
-2.48.1
+2.50.1
 

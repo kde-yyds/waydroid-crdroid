@@ -1,0 +1,27 @@
+From 3c3f3de5a3444cb46f93dc428770354151a68f67 Mon Sep 17 00:00:00 2001
+From: Hecheng Yu <kde-yyds@qq.com>
+Date: Sun, 5 Oct 2025 22:30:14 +0800
+Subject: [PATCH] ProcessList: make process group creation failure not fatal
+
+Fix webview crash
+---
+ services/core/java/com/android/server/am/ProcessList.java | 3 ---
+ 1 file changed, 3 deletions(-)
+
+diff --git a/services/core/java/com/android/server/am/ProcessList.java b/services/core/java/com/android/server/am/ProcessList.java
+index 6fe6d43e..06c9fa26 100644
+--- a/services/core/java/com/android/server/am/ProcessList.java
++++ b/services/core/java/com/android/server/am/ProcessList.java
+@@ -2350,9 +2350,6 @@ public final class ProcessList {
+                     if (res == -OsConstants.ESRCH) {
+                         Slog.e(ActivityManagerService.TAG, "Unable to create process group for "
+                             + app.processName + " (" + startResult.pid + ")");
+-                    } else {
+-                        throw new AssertionError("Unable to create process group for "
+-                            + app.processName + " (" + startResult.pid + ")");
+                     }
+                 }
+             }
+-- 
+2.50.1
+

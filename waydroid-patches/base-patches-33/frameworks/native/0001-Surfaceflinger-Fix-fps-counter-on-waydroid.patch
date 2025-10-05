@@ -1,0 +1,75 @@
+From 35a0cf4536cb062363c8c42aec042791cc1d3f7f Mon Sep 17 00:00:00 2001
+From: Hecheng Yu <kde-yyds@qq.com>
+Date: Sun, 5 Oct 2025 22:31:21 +0800
+Subject: [PATCH] Surfaceflinger: Fix fps counter on waydroid
+
+---
+ .../FrameTimeline/FrameTimeline.cpp           | 31 +++++++++++++++----
+ 1 file changed, 25 insertions(+), 6 deletions(-)
+
+diff --git a/services/surfaceflinger/FrameTimeline/FrameTimeline.cpp b/services/surfaceflinger/FrameTimeline/FrameTimeline.cpp
+index 66beff2..46c57b8 100644
+--- a/services/surfaceflinger/FrameTimeline/FrameTimeline.cpp
++++ b/services/surfaceflinger/FrameTimeline/FrameTimeline.cpp
+@@ -1114,33 +1114,52 @@ void FrameTimeline::DisplayFrame::trace(pid_t surfaceFlingerPid, nsecs_t monoBoo
+ 
+ float FrameTimeline::computeFps(const std::unordered_set<int32_t>& layerIds) {
+     if (layerIds.empty()) {
++        ALOGD("computeFps: layerIds is empty");
+         return 0.0f;
+     }
+ 
+     std::vector<nsecs_t> presentTimes;
+     {
+         std::scoped_lock lock(mMutex);
++        ALOGD("computeFps: mDisplayFrames.size() = %zu", mDisplayFrames.size());
++        ALOGD("computeFps: looking for layerIds count = %zu", layerIds.size());
+         presentTimes.reserve(mDisplayFrames.size());
+         for (size_t i = 0; i < mDisplayFrames.size(); i++) {
+             const auto& displayFrame = mDisplayFrames[i];
+-            if (displayFrame->getActuals().presentTime <= 0) {
++            nsecs_t frameTime = displayFrame->getActuals().presentTime;
++            if (frameTime <= 0) {
++                frameTime = displayFrame->getActuals().endTime;
++            }
++
++            if (frameTime <= 0) {
+                 continue;
+             }
++
++            if (i == 0) {
++                ALOGD("computeFps: first frame has %zu surfaceFrames",
++                      displayFrame->getSurfaceFrames().size());
++                for (const auto& surfaceFrame : displayFrame->getSurfaceFrames()) {
++                    ALOGD("computeFps: surfaceFrame layerId=%d, presentState=%d, looking for presented=%d",
++                          surfaceFrame->getLayerId(),
++                          static_cast<int>(surfaceFrame->getPresentState()),
++                          static_cast<int>(SurfaceFrame::PresentState::Presented));
++                }
++            }
++
+             for (const auto& surfaceFrame : displayFrame->getSurfaceFrames()) {
+                 if (surfaceFrame->getPresentState() == SurfaceFrame::PresentState::Presented &&
+                     layerIds.count(surfaceFrame->getLayerId()) > 0) {
+-                    // We're looking for DisplayFrames that presents at least one layer from
+-                    // layerIds, so push the present time and skip looking through the rest of the
+-                    // SurfaceFrames.
+-                    presentTimes.push_back(displayFrame->getActuals().presentTime);
++                    // Use the frameTime we determined above (presentTime or endTime)
++                    presentTimes.push_back(frameTime);
+                     break;
+                 }
+             }
+         }
+     }
+-
++    ALOGD("computeFps: presentTimes.size() = %zu", presentTimes.size());
+     // FPS can't be computed when there's fewer than 2 presented frames.
+     if (presentTimes.size() <= 1) {
++        ALOGD("computeFps: returning 0 - not enough frames");
+         return 0.0f;
+     }
+ 
+-- 
+2.50.1
+

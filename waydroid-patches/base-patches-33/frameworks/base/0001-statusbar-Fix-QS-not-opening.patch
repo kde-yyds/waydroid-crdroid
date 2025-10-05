@@ -1,0 +1,32 @@
+From 78228b809a176015d369c0e655b9264218cafd38 Mon Sep 17 00:00:00 2001
+From: Hecheng Yu <kde-yyds@qq.com>
+Date: Sat, 4 Oct 2025 10:53:01 +0800
+Subject: [PATCH] statusbar: Fix QS not opening
+
+---
+ .../statusbar/phone/PhoneStatusBarViewController.kt      | 9 ---------
+ 1 file changed, 9 deletions(-)
+
+diff --git a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt
+index b9c18c3b..e3b3e192 100644
+--- a/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt
++++ b/packages/SystemUI/src/com/android/systemui/statusbar/phone/PhoneStatusBarViewController.kt
+@@ -164,15 +164,6 @@ class PhoneStatusBarViewController private constructor(
+         override fun onTouchEvent(event: MotionEvent): Boolean {
+             onTouch(event)
+ 
+-            // If panels aren't enabled, ignore the gesture and don't pass it down to the
+-            // panel view.
+-            if (!centralSurfaces.commandQueuePanelsEnabled) {
+-                if (event.action == MotionEvent.ACTION_DOWN) {
+-                    Log.v(TAG, String.format("onTouchForwardedFromStatusBar: panel disabled, " +
+-                            "ignoring touch at (${event.x.toInt()},${event.y.toInt()})"))
+-                }
+-                return false
+-            }
+ 
+             if (event.action == MotionEvent.ACTION_DOWN) {
+                 // If the view that would receive the touch is disabled, just have status
+-- 
+2.50.1
+
